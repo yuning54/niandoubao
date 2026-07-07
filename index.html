@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>豆包 · 聊天 (持久化)</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+    }
+
+    body {
+      background-color: #ededed;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .phone-frame {
+      width: 100%;
+      max-width: 430px;
+      height: 100vh;
+      max-height: 860px;
+      background-color: #f8f8f8;
+      box-shadow: 0 0 30px rgba(0, 0, 0, 0.15);
+      display: flex;
+      flex-direction: column;
+      border-radius: 28px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .chat-header {
+      background-color: #ffffff;
+      padding: 16px 20px 12px;
+      border-bottom: 1px solid #e0e0e0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .chat-header h2 {
+      font-size: 18px;
+      font-weight: 600;
+      color: #1a1a1a;
+      letter-spacing: 0.3px;
+    }
+    .header-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .header-actions label {
+      background: #f0f0f0;
+      padding: 6px 12px;
+      border-radius: 30px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #333;
+      cursor: pointer;
+      transition: 0.15s;
+      border: 1px solid #d0d0d0;
+    }
+    .header-actions label:hover {
+      background: #e6e6e6;
+    }
+    .header-actions label:active {
+      transform: scale(0.96);
+    }
+    #file-input {
+      display: none;
+    }
+
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 14px 12px;
+      background-color: #f8f8f8;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      scroll-behavior: smooth;
+    }
+
+    .message-row {
+      display: flex;
+      width: 100%;
+      animation: fadeIn 0.2s ease;
+    }
+    .message-row.user {
+      justify-content: flex-end;
+    }
+    .message-row.char {
+      justify-content: flex-start;
+    }
+
+    .bubble {
+      max-width: 78%;
+      padding: 10px 14px;
+      border-radius: 18px;
+      font-size: 15px;
+      line-height: 1.6;
+      word-break: break-word;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+      position: relative;
+      transition: 0.1s;
+    }
+
+    .message-row.user .bubble {
+      background-color: #95ec69;
+      color: #1a1a1a;
+      border-bottom-right-radius: 6px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+    }
+
+    .message-row.char .bubble {
+      background-color: #ffffff;
+      color: #1a1a1a;
+      border-bottom-left-radius: 6px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+      border: 1px solid #f0f0f0;
+    }
+
+    .bubble h1, .bubble h2, .bubble h3, .bubble h4 {
+      margin: 6px 0 4px;
+      font-weight: 600;
+    }
+    .bubble h1 { font-size: 1.4em; }
+    .bubble h2 { font-size: 1.2em; }
+    .bubble h3 { font-size: 1.1em; }
+    .bubble p {
+      margin: 4px 0;
+    }
+    .bubble ul, .bubble ol {
+      padding-left: 20px;
+      margin: 6px 0;
+    }
+    .bubble li {
+      margin: 2px 0;
+    }
+    .bubble code {
+      background: rgba(0,0,0,0.06);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 0.9em;
+      font-family: 'Fira Code', monospace;
+    }
+    .bubble pre {
+      background: #2d2d2d;
+      color: #f0f0f0;
+      padding: 10px 12px;
+      border-radius: 12px;
+      overflow-x: auto;
+      font-size: 0.9em;
+      margin: 6px 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .bubble pre code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+    }
+    .bubble blockquote {
+      border-left: 4px solid #b0b0b0;
+      padding-left: 12px;
+      margin: 8px 0;
+      color: #4a4a4a;
+    }
+    .bubble a {
+      color: #0066cc;
+      text-decoration: underline;
+    }
+    .bubble img {
+      max-width: 100%;
+      border-radius: 10px;
+      margin: 4px 0;
+    }
+    .bubble hr {
+      margin: 10px 0;
+      border: 1px dashed #ccc;
+    }
+
+    /* 打字指示器 (豆包正在输入) */
+    .typing-indicator {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 12px;
+      background: #ffffff;
+      border-radius: 18px;
+      border-bottom-left-radius: 6px;
+      border: 1px solid #f0f0f0;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+      width: fit-content;
+      margin: 0;
+    }
+    .typing-indicator span {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      background: #b0b0b0;
+      border-radius: 50%;
+      animation: typingBounce 1.2s infinite ease-in-out;
+    }
+    .typing-indicator span:nth-child(2) {
+      animation-delay: 0.2s;
+    }
+    .typing-indicator span:nth-child(3) {
+      animation-delay: 0.4s;
+    }
+    @keyframes typingBounce {
+      0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+      30% { transform: translateY(-6px); opacity: 1; }
+    }
+
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      color: #999;
+      font-size: 15px;
+      text-align: center;
+      padding: 20px;
+    }
+    .empty-state svg {
+      opacity: 0.5;
+      margin-bottom: 16px;
+    }
+
+    .chat-footer {
+      background-color: #f0f0f0;
+      padding: 10px 14px;
+      border-top: 1px solid #e0e0e0;
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+      gap: 10px;
+    }
+    .chat-footer input[type="text"] {
+      flex: 1;
+      padding: 10px 14px;
+      border-radius: 30px;
+      border: 1px solid #ddd;
+      background: white;
+      font-size: 15px;
+      outline: none;
+      transition: 0.1s;
+    }
+    .chat-footer input[type="text"]:focus {
+      border-color: #3a7bd5;
+    }
+    .chat-footer button {
+      background: #3a7bd5;
+      border: none;
+      color: white;
+      padding: 10px 18px;
+      border-radius: 30px;
+      font-weight: 500;
+      font-size: 15px;
+      cursor: pointer;
+      transition: 0.1s;
+      white-space: nowrap;
+    }
+    .chat-footer button:active {
+      transform: scale(0.95);
+      opacity: 0.8;
+    }
+    .chat-footer button:disabled {
+      background: #b0b0b0;
+      cursor: not-allowed;
+    }
+    .footer-hint {
+      font-size: 12px;
+      color: #888;
+      padding: 0 4px;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .chat-messages::-webkit-scrollbar {
+      width: 4px;
+    }
+    .chat-messages::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .chat-messages::-webkit-scrollbar-thumb {
+      background: #c0c0c0;
+      border-radius: 10px;
+    }
+
+    @media (max-width: 480px) {
+      .phone-frame {
+        max-height: 100vh;
+        border-radius: 0;
+        box-shadow: none;
+      }
+      .chat-header h2 {
+        font-size: 16px;
+      }
+      .chat-footer input[type="text"] {
+        font-size: 14px;
+        padding: 8px 12px;
+      }
+      .chat-footer button {
+        padding: 8px 14px;
+        font-size: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div class="phone-frame">
+  <div class="chat-header">
+    <h2>📖 豆包 · 聊天</h2>
+    <div class="header-actions">
+      <label for="file-input">📂 上传语录</label>
+      <input type="file" id="file-input" accept=".md,.txt,text/plain,text/markdown">
+    </div>
+  </div>
+
+  <div class="chat-messages" id="chatMessages">
+    <div class="empty-state" id="emptyState">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
+        <path d="M4 4h16v12H8l-4 4V4z" stroke="#aaa" />
+        <path d="M8 8h8M8 12h6" stroke="#aaa" stroke-linecap="round" />
+      </svg>
+      <p>上传包含「豆包」语录的文件</p>
+      <p style="font-size:13px; margin-top:6px; color:#b0b0b0;">发送消息后豆包会自动回复</p>
+    </div>
+  </div>
+
+  <div class="chat-footer">
+    <input type="text" id="msgInput" placeholder="输入消息..." autocomplete="off">
+    <button id="sendBtn">发送</button>
+  </div>
+</div>
+
+<script>
+  (function() {
+    // ----- DOM 引用 -----
+    const chatMessages = document.getElementById('chatMessages');
+    const emptyState = document.getElementById('emptyState');
+    const fileInput = document.getElementById('file-input');
+    const msgInput = document.getElementById('msgInput');
+    const sendBtn = document.getElementById('sendBtn');
+
+    // ----- 状态 -----
+    let charMessages = [];           // 存储所有「豆包」发言 (字符串数组)
+    let isProcessing = false;        // 是否正在自动回复中
+    let pendingReplyTimer = null;    // 回复定时器
+    let replyQueue = [];             // 待发送的回复队列
+
+    // ----- 持久化 key -----
+    const STORAGE_KEY = 'doubao_quotes';
+
+    // ----- 保存到 localStorage -----
+    function saveQuotesToStorage(quotes) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(quotes));
+      } catch (e) {
+        console.warn('存储失败:', e);
+      }
+    }
+
+    // ----- 从 localStorage 加载 -----
+    function loadQuotesFromStorage() {
+      try {
+        const data = localStorage.getItem(STORAGE_KEY);
+        if (data) {
+          const parsed = JSON.parse(data);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed;
+          }
+        }
+      } catch (e) {
+        console.warn('读取存储失败:', e);
+      }
+      return null;
+    }
+
+    // ----- 解析文件：提取豆包发言 -----
+    function parseCharMessages(text) {
+      const lines = text.split(/\r?\n/);
+      const result = [];
+      let currentRole = null;
+      let currentContent = [];
+
+      const roleRegex = /^\s*(我|豆包)\s*[:：]\s*/i;
+
+      function flushBuffer() {
+        if (currentRole === 'char' && currentContent.length > 0) {
+          const content = currentContent.join('\n').trim();
+          if (content) {
+            result.push(content);
+          }
+        }
+        currentContent = [];
+        currentRole = null;
+      }
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const match = line.match(roleRegex);
+
+        if (match) {
+          flushBuffer();
+          const rawRole = match[1].toLowerCase();
+          currentRole = (rawRole === '豆包') ? 'char' : (rawRole === '我' ? 'user' : null);
+          const rest = line.replace(roleRegex, '').trim();
+          if (currentRole && rest) {
+            currentContent.push(rest);
+          }
+        } else {
+          if (currentRole) {
+            currentContent.push(line);
+          }
+        }
+      }
+      flushBuffer();
+
+      // 如果没提取到任何豆包发言，尝试把整个文本当作一条
+      if (result.length === 0 && text.trim().length > 0) {
+        // 但为了不误判，仅当文本中没有"我:"时才全部当作豆包
+        if (!/^\s*我\s*[:：]/im.test(text)) {
+          result.push(text.trim());
+        }
+      }
+      return result;
+    }
+
+    // ----- 加载文件 (并持久化) -----
+    function loadFile(file) {
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const content = e.target.result;
+        const parsed = parseCharMessages(content);
+        if (parsed.length === 0) {
+          alert('未在文件中找到「豆包」的发言，请确认格式为 "豆包: 内容"');
+          return;
+        }
+        // 更新内存 & 存储
+        charMessages = parsed;
+        saveQuotesToStorage(charMessages);
+
+        // 清除之前的提示（除了系统提示）
+        const hints = chatMessages.querySelectorAll('.system-hint');
+        hints.forEach(el => el.remove());
+
+        // 显示加载提示
+        const hint = document.createElement('div');
+        hint.className = 'system-hint';
+        hint.style.textAlign = 'center';
+        hint.style.fontSize = '13px';
+        hint.style.color = '#888';
+        hint.style.padding = '6px 0';
+        hint.innerText = `✅ 已加载 ${charMessages.length} 条豆包语录 (已保存)`;
+        chatMessages.appendChild(hint);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+
+        // 移除空状态 (如果存在)
+        if (emptyState.parentNode) {
+          emptyState.remove();
+        }
+      };
+      reader.onerror = function() {
+        alert('文件读取失败，请重试。');
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    // ----- 添加消息到界面 (不自动滚动) -----
+    function addMessageToChat(role, content, isTyping = false) {
+      // 移除空状态
+      if (emptyState.parentNode) {
+        emptyState.remove();
+      }
+
+      const row = document.createElement('div');
+      row.className = `message-row ${role}`;
+
+      const bubble = document.createElement('div');
+      bubble.className = 'bubble';
+      // 如果是打字指示器，特殊处理
+      if (isTyping) {
+        bubble.classList.add('typing-indicator');
+        bubble.innerHTML = `<span></span><span></span><span></span>`;
+        row.appendChild(bubble);
+        chatMessages.appendChild(row);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+        return row; // 返回引用以便后续替换
+      } else {
+        bubble.innerHTML = simpleMarkdownToHtml(content);
+        row.appendChild(bubble);
+        chatMessages.appendChild(row);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+        return row;
+      }
+    }
+
+    // ----- 替换打字指示器为实际内容 -----
+    function replaceTypingWithMessage(typingRow, content) {
+      const bubble = typingRow.querySelector('.bubble');
+      if (bubble) {
+        bubble.className = 'bubble';
+        bubble.innerHTML = simpleMarkdownToHtml(content);
+      }
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    // ----- 简易 Markdown -----
+    function simpleMarkdownToHtml(text) {
+      if (!text) return '';
+      let html = text;
+      html = html.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      html = html.replace(/^### (.*$)/gim, '<h3>$1</h3>');
+      html = html.replace(/^## (.*$)/gim, '<h2>$1</h2>');
+      html = html.replace(/^# (.*$)/gim, '<h1>$1</h1>');
+      html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+      html = html.replace(/__(.*?)__/g, '<strong>$1</strong>');
+      html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
+      html = html.replace(/_(.*?)_/g, '<em>$1</em>');
+      html = html.replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>');
+      html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+      html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
+      html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src="$2" alt="$1" loading="lazy">');
+      html = html.replace(/^> (.*$)/gim, '<blockquote>$1</blockquote>');
+      html = html.replace(/^[\-\*] (.*$)/gim, '<li>$1</li>');
+      html = html.replace(/^\d+\. (.*$)/gim, '<li>$1</li>');
+      html = html.replace(/((?:<li>.*<\/li>\s*)+)/g, function(match) {
+        return `<ul>${match}</ul>`;
+      });
+      html = html.replace(/\n\n/g, '</p><p>');
+      html = html.replace(/\n/g, '<br>');
+      if (!html.startsWith('<p>') && !html.startsWith('<h1>') && !html.startsWith('<h2>') && !html.startsWith('<h3>') && !html.startsWith('<ul>') && !html.startsWith('<blockquote>') && !html.startsWith('<pre>')) {
+        html = `<p>${html}</p>`;
+      }
+      html = html.replace(/<p><\/p>/g, '');
+      html = html.replace(/<br><br>/g, '<br>');
+      return html;
+    }
+
+    // ----- 核心：豆包自动回复 -----
+    function scheduleReply() {
+      if (isProcessing) return;
+      if (charMessages.length === 0) {
+        // 如果没有语录，提示
+        addMessageToChat('char', '⚠️ 请先上传包含我（豆包）语录的文件哦～');
+        return;
+      }
+
+      isProcessing = true;
+      sendBtn.disabled = true;
+
+      // 随机 1~3 条
+      const count = Math.floor(Math.random() * 3) + 1;
+      // 随机选择 count 条 (允许重复)
+      const selected = [];
+      for (let i = 0; i < count; i++) {
+        const idx = Math.floor(Math.random() * charMessages.length);
+        selected.push(charMessages[idx]);
+      }
+
+      // 构建发送队列 (每条之间间隔2s)
+      let delay = 0;
+      // 首次延迟 4~7 秒
+      const firstDelay = Math.floor(Math.random() * 3000) + 4000; // 4~7s
+
+      for (let i = 0; i < selected.length; i++) {
+        const content = selected[i];
+        // 每条消息的延迟 = 首次延迟 + i * 2000ms
+        const msgDelay = firstDelay + i * 2000;
+        setTimeout(() => {
+          // 显示打字指示器
+          const typingRow = addMessageToChat('char', '', true);
+          // 再延迟一小段时间 "正在输入" 效果 (0.5~1.2s)
+          const typingDuration = Math.floor(Math.random() * 700) + 500;
+          setTimeout(() => {
+            replaceTypingWithMessage(typingRow, content);
+            // 如果是最后一条，解锁
+            if (i === selected.length - 1) {
+              isProcessing = false;
+              sendBtn.disabled = false;
+            }
+          }, typingDuration);
+        }, msgDelay);
+      }
+    }
+
+    // ----- 发送用户消息 -----
+    function sendUserMessage(text) {
+      if (!text.trim()) return;
+      // 添加用户消息
+      addMessageToChat('user', text.trim());
+      msgInput.value = '';
+      // 触发豆包回复
+      scheduleReply();
+    }
+
+    // ----- 事件绑定 -----
+    sendBtn.addEventListener('click', function() {
+      const text = msgInput.value.trim();
+      if (!text) return;
+      if (isProcessing) {
+        alert('豆包正在回复中，请稍后...');
+        return;
+      }
+      sendUserMessage(text);
+    });
+
+    msgInput.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        sendBtn.click();
+      }
+    });
+
+    // 文件上传
+    fileInput.addEventListener('change', function(e) {
+      const file = this.files[0];
+      if (!file) return;
+      const name = file.name.toLowerCase();
+      if (!name.endsWith('.md') && !name.endsWith('.txt') && file.type !== 'text/plain' && file.type !== 'text/markdown') {
+        alert('请上传 .md 或 .txt 文件');
+        this.value = '';
+        return;
+      }
+      loadFile(file);
+      this.value = '';
+    });
+
+    // 拖拽支持
+    document.addEventListener('dragover', function(e) {
+      e.preventDefault();
+    });
+    document.addEventListener('drop', function(e) {
+      e.preventDefault();
+      const files = e.dataTransfer.files;
+      if (files.length > 0) {
+        const file = files[0];
+        const name = file.name.toLowerCase();
+        if (!name.endsWith('.md') && !name.endsWith('.txt') && file.type !== 'text/plain' && file.type !== 'text/markdown') {
+          alert('请拖入 .md 或 .txt 文件');
+          return;
+        }
+        loadFile(file);
+      }
+    });
+
+    // ----- 初始化：尝试从 localStorage 恢复 -----
+    function initializeFromStorage() {
+      const stored = loadQuotesFromStorage();
+      if (stored && stored.length > 0) {
+        charMessages = stored;
+        // 移除空状态，显示提示
+        if (emptyState.parentNode) {
+          emptyState.remove();
+        }
+        const hint = document.createElement('div');
+        hint.className = 'system-hint';
+        hint.style.textAlign = 'center';
+        hint.style.fontSize = '13px';
+        hint.style.color = '#888';
+        hint.style.padding = '6px 0';
+        hint.innerText = `📚 已从本地恢复 ${charMessages.length} 条语录`;
+        chatMessages.appendChild(hint);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+        return true;
+      }
+      return false;
+    }
+
+    // ----- 启动 -----
+    window.addEventListener('load', function() {
+      // 先尝试从存储恢复
+      const restored = initializeFromStorage();
+
+      // 如果没有恢复成功，则使用预置示例 (同时存入存储)
+      if (!restored) {
+        const defaultQuotes = [
+          "你好呀！今天天气真不错～",
+          "我觉得你说得很有道理！",
+          "嗯嗯，我在听呢，继续说吧。",
+          "哈哈，这个笑话好好笑！",
+          "我也这么想！太巧了。",
+          "生活就像一盒巧克力，你永远不知道下一颗是什么味道。",
+          "加油！你是最棒的！",
+          "今天有什么有趣的事吗？",
+          "我最近在读一本很棒的书。",
+          "要不要一起去散步？"
+        ];
+        charMessages = defaultQuotes;
+        saveQuotesToStorage(charMessages);
+
+        // 显示加载提示
+        if (emptyState.parentNode) {
+          emptyState.remove();
+        }
+        const hint = document.createElement('div');
+        hint.className = 'system-hint';
+        hint.style.textAlign = 'center';
+        hint.style.fontSize = '13px';
+        hint.style.color = '#888';
+        hint.style.padding = '6px 0';
+        hint.innerText = `📚 已加载 ${charMessages.length} 条示例语录 (上传文件可替换并自动保存)`;
+        chatMessages.appendChild(hint);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+      }
+    });
+
+  })();
+</script>
+</body>
+</html>
